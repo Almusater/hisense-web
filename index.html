@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مُشغّل البث المباشر - VIDAA TV Stream</title>
+    <!-- تحميل Tailwind CSS للتصميم المتجاوب والحديث -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل مكتبة HLS.js لتشغيل بث m3u8 على المتصفحات -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <!-- خط القاهرة العربي لوضوح عالٍ على شاشات التلفاز -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        tvDark: '#0b0f19',
+                        tvPanel: '#141b2d',
+                        tvCard: '#1c253c',
+                        tvAccent: '#06b6d4',
+                        tvAmber: '#f59e0b'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* إعدادات عامة مخصصة لشاشات التلفاز */
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0b0f19;
+            color: #f8fafc;
+            overflow: hidden; /* منع التمرير الخارجي لواجهة التلفاز */
+            user-select: none;
+        }
+
+        /* شريط تمرير أنيق لقائمة القنوات */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0f19;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #283554;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #06b6d4;
+        }
+
+        /* إطار التركيز الواضح للتنقل بالريموت كنترول (D-Pad Focus) */
+        .tv-focusable:focus,
+        .tv-focused {
+            outline: none !important;
+            border-color: #06b6d4 !important;
+            box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.55), 0 10px 25px -5px rgba(6, 182, 212, 0.35) !important;
+            transform: scale(1.015);
+            background-color: #1e2943 !important;
+            z-index: 20;
+        }
+
+        .tv-focusable {
+            transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* نبض مؤشر البث المباشر */
+        @keyframes pulseLive {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(1.25); }
+        }
+        .live-dot {
+            animation: pulseLive 1.5s infinite;
+        }
+
+        /* إخفاء شريط التحكم العلوي في الفيديو تلقائياً عند الخمول */
+        .hud-hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .hud-visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-tvDark text-slate-100">
+
+    <!-- ================= الشريط العلوي للتطبيق ================= -->
+    <header class="h-16 md:h-20 bg-tvPanel border-b border-slate-800/80 px-4 md:px-6 flex items-center justify-between shrink-0 z-30 shadow-lg">
+        <!-- الشعار والعنوان -->
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                <!-- أيقونة تلفاز SVG -->
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <rect x="2" y="7" width="20" height="15" rx="3" ry="3"></rect>
+                    <polyline points="17 2 12 7 7 2"></polyline>
+                    <polygon points="10 11 16 14.5 10 18 10 11" fill="currentColor" stroke="none"></polygon>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-lg md:text-2xl font-extrabold tracking-wide text-white flex items-center gap-2">
+                    <span>مُشغّل البث المباشر</span>
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">TV STREAM</span>
+                </h1>
+                <p class="text-xs text-slate-400 hidden sm:block">متوافق مع شاشات VIDAA وأجهزة التحكم عن بُعد</p>
+            </div>
+        </div>
+
+        <!-- أزرار الإجراءات السريعة -->
+        <div id="topActions" class="flex items-center gap-2 md:gap-3">
+            <button id="btnOpenAddModal" data-group="top" tabindex="0"
+                class="tv-focusable flex items-center gap-2 px-3.5 py-2.5 md:px-5 md:py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-sm md:text-base shadow-md border-2 border-transparent">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <span>إضافة قناة / M3U</span>
+            </button>
+
+            <button id="btnFullscreenTop" data-group="top" tabindex="0"
+                class="tv-focusable flex items-center gap-2 px-3.5 py-2.5 md:px-4 md:py-3 rounded-xl bg-tvCard hover:bg-slate-700 text-slate-200 font-bold text-sm md:text-base border-2 border-slate-700/70">
+                <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                </svg>
+                <span class="hidden md:inline">ملء الشاشة</span>
+            </button>
+
+            <button id="btnResetChannels" data-group="top" tabindex="0"
+                class="tv-focusable flex items-center gap-2 px-3.5 py-2.5 md:px-4 md:py-3 rounded-xl bg-tvCard hover:bg-rose-950/60 text-rose-400 font-bold text-sm md:text-base border-2 border-slate-700/70" title="مسح القوائم المخصصة">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                <span class="hidden lg:inline">مسح المخصصة</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= المحتوى الرئيسي (قائمة القنوات + شاشة العرض) ================= -->
+    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+        <!-- القائمة الجانبية اليمنى: البحث، التصنيفات، وقائمة القنوات -->
+        <aside class="w-full lg:w-[380px] xl:w-[420px] h-[48%] lg:h-full bg-tvPanel border-b lg:border-b-0 lg:border-l border-slate-800/90 flex flex-col shrink-0">
+            
+            <!-- مربع البحث وتصفية القنوات -->
+            <div class="p-3 md:p-4 border-b border-slate-800/80 space-y-3">
+                <div class="relative">
+                    <input id="searchInput" type="text" placeholder="ابحث عن اسم القناة..."
+                        class="w-full bg-tvDark text-white placeholder-slate-400 rounded-xl pr-11 pl-4 py-2.5 md:py-3 text-base border-2 border-slate-700/80 focus:border-cyan-500 focus:outline-none transition">
+                    <svg class="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </div>
+
+                <!-- أزرار التصنيفات -->
+                <div id="categoryTabs" class="flex items-center gap-2 overflow-x-auto pb-1">
+                    <button data-cat="all" data-group="cat" tabindex="0"
+                        class="tv-focusable cat-btn active px-3.5 py-1.5 rounded-xl text-sm font-bold whitespace-nowrap bg-cyan-600 text-white border-2 border-transparent">
+                        الكل (<span id="countAll">0</span>)
+                    </button>
+                    <button data-cat="fav" data-group="cat" tabindex="0"
+                        class="tv-focusable cat-btn px-3.5 py-1.5 rounded-xl text-sm font-bold whitespace-nowrap bg-tvCard text-slate-300 border-2 border-transparent">
+                        المفضلة ★ (<span id="countFav">0</span>)
+                    </button>
+                    <button data-cat="demo" data-group="cat" tabindex="0"
+                        class="tv-focusable cat-btn px-3.5 py-1.5 rounded-xl text-sm font-bold whitespace-nowrap bg-tvCard text-slate-300 border-2 border-transparent">
+                        بث تجريبي
+                    </button>
+                    <button data-cat="custom" data-group="cat" tabindex="0"
+                        class="tv-focusable cat-btn px-3.5 py-1.5 rounded-xl text-sm font-bold whitespace-nowrap bg-tvCard text-slate-300 border-2 border-transparent">
+                        مخصصة
+                    </button>
+                </div>
+            </div>
+
+            <!-- قائمة القنوات القابلة للتمرير -->
+            <div id="channelList" class="flex-1 overflow-y-auto p-3 space-y-2.5">
+                <!-- يتم توليد بطاقات القنوات ديناميكياً عبر JavaScript -->
+            </div>
+        </aside>
+
+        <!-- منطقة العرض الرئيسية اليسرى: مشغل الفيديو -->
+        <section id="playerContainer" class="flex-1 h-[52%] lg:h-full bg-black relative flex flex-col justify-center items-center overflow-hidden group">
+            
+            <!-- عنصر الفيديو HTML5 -->
+            <video id="videoPlayer" class="w-full h-full object-contain bg-black" playsinline autoplay></video>
+
+            <!-- طبقة HUD العلوية لمعلومات القناة -->
+            <div id="playerHudTop" class="hud-visible transition-opacity duration-300 absolute top-0 inset-x-0 bg-gradient-to-b from-black/90 via-black/50 to-transparent p-4 md:p-6 flex items-center justify-between pointer-events-none">
+                <div class="flex items-center gap-3 md:gap-4">
+                    <div id="hudChannelIcon" class="w-12 h-12 rounded-2xl bg-tvCard/90 border border-slate-600/50 flex items-center justify-center text-cyan-400 font-extrabold text-xl shadow-lg">
+                        TV
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <span id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+                                <span id="statusText">مباشر</span>
+                            </span>
+                            <span id="hudCategoryBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-slate-800/90 text-slate-300">بث تجريبي</span>
+                        </div>
+                        <h2 id="hudChannelName" class="text-xl md:text-2xl font-extrabold text-white mt-1 drop-shadow">اختر قناة لبدء المشاهدة</h2>
+                    </div>
+                </div>
+
+                <!-- الساعة الرقمية على الشاشة -->
+                <div id="tvClock" class="hidden sm:block text-xl md:text-2xl font-extrabold text-slate-200 bg-black/50 px-4 py-1.5 rounded-xl border border-slate-700/60 tracking-wider">
+                    00:00
+                </div>
+            </div>
+
+            <!-- شاشة التحميل / الخطأ داخل المشغل -->
+            <div id="playerOverlayState" class="hidden absolute inset-0 bg-tvDark/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
+                <div id="loadingSpinner" class="w-14 h-14 border-4 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin mb-4"></div>
+                <div id="errorIcon" class="hidden w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center mb-4">
+                    <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                </div>
+                <h3 id="overlayTitle" class="text-xl md:text-2xl font-bold text-white mb-2">جاري الاتصال بالبث...</h3>
+                <p id="overlayDesc" class="text-sm md:text-base text-slate-300 max-w-lg leading-relaxed">يرجى الانتظار لحظات بينما يتم تحميل حزم الفيديو.</p>
+                <button id="btnRetryStream" class="mt-5 px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-base shadow-lg transition">
+                    إعادة المحاولة
+                </button>
+            </div>
+
+            <!-- شريط التحكم السفلي للمشغل (HUD Bottom) -->
+            <div id="playerHudBottom" class="hud-visible transition-opacity duration-300 absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-4 md:p-6 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-2 md:gap-3">
+                    <button id="btnPlayPause" data-group="player" tabindex="0"
+                        class="tv-focusable px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-white font-bold text-sm md:text-base flex items-center gap-2 border-2 border-transparent">
+                        <span id="playPauseIcon">⏸</span>
+                        <span id="playPauseLabel">إيقاف مؤقت</span>
+                    </button>
+
+                    <button id="btnMuteToggle" data-group="player" tabindex="0"
+                        class="tv-focusable px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-white font-bold text-sm md:text-base flex items-center gap-2 border-2 border-transparent">
+                        <span id="muteIcon">🔊</span>
+                        <span id="muteLabel">الصوت</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2 md:gap-3">
+                    <button id="btnPrevChannel" data-group="player" tabindex="0"
+                        class="tv-focusable px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-white font-bold text-sm border-2 border-transparent">
+                        القناة السابقة
+                    </button>
+                    <button id="btnNextChannel" data-group="player" tabindex="0"
+                        class="tv-focusable px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-white font-bold text-sm border-2 border-transparent">
+                        القناة التالية
+                    </button>
+                    <button id="btnPlayerFullscreen" data-group="player" tabindex="0"
+                        class="tv-focusable px-4 py-2.5 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-sm md:text-base border-2 border-transparent">
+                        تكبير الشاشة (F)
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ================= شريط إرشادات الريموت كنترول السفلي ================= -->
+    <footer class="h-10 bg-[#080b12] border-t border-slate-800/80 px-4 md:px-6 flex items-center justify-between text-xs md:text-sm text-slate-400 shrink-0">
+        <div class="flex items-center gap-4 md:gap-6 overflow-x-auto whitespace-nowrap">
+            <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold border border-slate-700">▲ ▼ ◄ ►</kbd> التنقل بالريموت</span>
+            <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold border border-slate-700">OK / Enter</kbd> تشغيل القناة</span>
+            <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold border border-slate-700">F</kbd> ملء الشاشة</span>
+            <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold border border-slate-700">Back / Esc</kbd> رجوع</span>
+        </div>
+        <div class="hidden sm:block text-slate-500 font-semibold">
+            يدعم روابط M3U8 / MP4 وقوائم التشغيل M3U
+        </div>
+    </footer>
+
+    <!-- ================= نافذة إضافة القنوات وقوائم M3U ================= -->
+    <div id="addModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-tvPanel border border-slate-700 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl">
+            <!-- رأس النافذة -->
+            <div class="px-6 py-4 bg-tvCard border-b border-slate-700/80 flex items-center justify-between">
+                <h3 class="text-xl font-extrabold text-white">إضافة قنوات أو قائمة تشغيل M3U</h3>
+                <button id="btnCloseModal" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-rose-600 text-white font-bold flex items-center justify-center transition">✕</button>
+            </div>
+
+            <!-- تبويبات طرق الإضافة -->
+            <div class="grid grid-cols-3 gap-2 p-4 bg-tvDark/60 border-b border-slate-800">
+                <button data-tab="tabSingle" class="modal-tab-btn py-2.5 px-3 rounded-xl font-bold text-sm md:text-base bg-cyan-600 text-white transition">
+                    1. رابط قناة واحدة
+                </button>
+                <button data-tab="tabM3uUrl" class="modal-tab-btn py-2.5 px-3 rounded-xl font-bold text-sm md:text-base bg-tvCard text-slate-300 hover:text-white transition">
+                    2. رابط قائمة M3U
+                </button>
+                <button data-tab="tabM3uText" class="modal-tab-btn py-2.5 px-3 rounded-xl font-bold text-sm md:text-base bg-tvCard text-slate-300 hover:text-white transition">
+                    3. نص / ملف M3U
+                </button>
+            </div>
+
+            <!-- محتوى التبويب 1: قناة واحدة -->
+            <div id="tabSingle" class="modal-tab-content p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-bold text-slate-300 mb-1.5">اسم القناة</label>
+                    <input id="singleName" type="text" placeholder="مثال: قناة الأخبار المباشرة"
+                        class="w-full bg-tvDark text-white rounded-xl px-4 py-3 border border-slate-700 focus:border-cyan-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-300 mb-1.5">رابط البث المباشر (m3u8 أو mp4)</label>
+                    <input id="singleUrl" type="url" dir="ltr" placeholder="https://example.com/live/stream.m3u8"
+                        class="w-full bg-tvDark text-white rounded-xl px-4 py-3 border border-slate-700 focus:border-cyan-500 focus:outline-none text-left">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-300 mb-1.5">التصنيف (اختياري)</label>
+                    <input id="singleGroup" type="text" value="قنواتي" placeholder="مثال: رياضة، أخبار، وثائقيات"
+                        class="w-full bg-tvDark text-white rounded-xl px-4 py-3 border border-slate-700 focus:border-cyan-500 focus:outline-none">
+                </div>
+                <div class="pt-2 flex justify-end gap-3">
+                    <button id="btnAddSingleSubmit" class="px-6 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-lg transition">
+                        حفظ وتشغيل القناة
+                    </button>
+                </div>
+            </div>
+
+            <!-- محتوى التبويب 2: رابط قائمة M3U -->
+            <div id="tabM3uUrl" class="modal-tab-content hidden p-6 space-y-4">
+                <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs md:text-sm leading-relaxed">
+                    <strong>ملاحظة تقنية:</strong> إذا كان الخادم يمنع الجلب المباشر عبر المتصفح (حماية CORS)، استخدم التبويب الثالث <strong>(نص / ملف M3U)</strong> لتجاوز الحظر بالكامل.
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-300 mb-1.5">رابط ملف القائمة (.m3u أو .m3u8)</label>
+                    <input id="m3uUrlInput" type="url" dir="ltr" placeholder="https://example.com/playlist.m3u"
+                        class="w-full bg-tvDark text-white rounded-xl px-4 py-3 border border-slate-700 focus:border-cyan-500 focus:outline-none text-left">
+                </div>
+                <div class="pt-2 flex justify-end gap-3">
+                    <button id="btnFetchM3uSubmit" class="px-6 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-lg transition">
+                        جلب واستيراد القنوات
+                    </button>
+                </div>
+            </div>
+
+            <!-- محتوى التبويب 3: لصق نص M3U أو رفع ملف محلي -->
+            <div id="tabM3uText" class="modal-tab-content hidden p-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label class="text-sm font-bold text-slate-300">الصق محتوى M3U هنا أو اختر ملفاً من جهازك:</label>
+                    <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 text-sm font-bold border border-slate-600 transition">
+                        <span>📁 اختيار ملف M3U</span>
+                        <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" class="hidden">
+                    </label>
+                </div>
+                <textarea id="m3uRawText" rows="6" dir="ltr" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;رياضة&quot;,قناة تجريبية&#10;https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+                    class="w-full bg-tvDark text-slate-200 rounded-xl p-3.5 text-sm font-mono border border-slate-700 focus:border-cyan-500 focus:outline-none text-left"></textarea>
+                <div class="pt-1 flex justify-end gap-3">
+                    <button id="btnParseRawM3uSubmit" class="px-6 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-lg transition">
+                        تحليل وإضافة القنوات
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= نافذة تأكيد مخصصة (بديل آمن لـ confirm/alert) ================= -->
+    <div id="confirmDialog" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-tvPanel border border-slate-700 rounded-3xl w-full max-w-md p-6 text-center shadow-2xl">
+            <h4 id="confirmTitle" class="text-xl font-extrabold text-white mb-2">تأكيد الإجراء</h4>
+            <p id="confirmMessage" class="text-slate-300 text-base mb-6">هل أنت متأكد من رغبتك في المتابعة؟</p>
+            <div class="flex items-center justify-center gap-3">
+                <button id="btnConfirmYes" class="px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition">نعم، متابعة</button>
+                <button id="btnConfirmNo" class="px-6 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold transition">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= إشعار عائم (Toast Notification) ================= -->
+    <div id="toastBox" class="fixed bottom-14 left-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div id="toastContent" class="px-5 py-3.5 rounded-2xl bg-tvCard border border-cyan-500/40 text-white font-bold shadow-2xl flex items-center gap-3">
+            <span id="toastIcon" class="text-cyan-400 text-xl">ℹ</span>
+            <span id="toastText">رسالة النظام</span>
+        </div>
+    </div>
+
+    <!-- ================= المنطق البرمجي للتطبيق ================= -->
+    <script>
+        /**
+         * القنوات التجريبية الافتراضية (روابط عامة مفتوحة وموثوقة تدعم CORS للاختبار الفوري)
+         */
+        const DEFAULT_DEMO_CHANNELS = [
+            {
+                id: 'demo-1',
+                name: 'بث تجريبي فائق الجودة (Big Buck Bunny HLS)',
+                url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+                group: 'بث تجريبي',
+                isDemo: true
+            },
+            {
+                id: 'demo-2',
+                name: 'قناة السينما التجريبية (Tears of Steel)',
+                url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8',
+                group: 'بث تجريبي',
+                isDemo: true
+            },
+            {
+                id: 'demo-3',
+                name: 'بث مباشر تجريبي 24/7 (Akamai Test Stream)',
+                url: 'https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8',
+                group: 'بث تجريبي',
+                isDemo: true
+            },
+            {
+                id: 'demo-4',
+                name: 'فيديو اختبار الحركة السريعة (Sintel MP4)',
+                url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
+                group: 'بث تجريبي',
+                isDemo: true
+            }
+        ];
+
+        // مفاتيح التخزين المحلي LocalStorage
+        const STORAGE_KEY_CUSTOM = 'vidaa_tv_custom_channels_v1';
+        const STORAGE_KEY_FAVS = 'vidaa_tv_favorite_ids_v1';
+
+        // حالة التطبيق
+        let customChannels = [];
+        let favoriteIds = [];
+        let currentCategory = 'all';
+        let searchQuery = '';
+        let activeChannel = null;
+        let hlsInstance = null;
+        let hudTimeout = null;
+
+        // مراجع عناصر الواجهة
+        const videoEl = document.getElementById('videoPlayer');
+        const playerContainer = document.getElementById('playerContainer');
+        const channelListEl = document.getElementById('channelList');
+        const searchInput = document.getElementById('searchInput');
+
+        /**
+         * تهيئة التطبيق عند تحميل الصفحة
+         */
+        function initApp() {
+            loadFromStorage();
+            updateCategoryCounts();
+            renderChannelList();
+            startClock();
+            setupEventListeners();
+            setupRemoteControlNavigation();
+
+            // تشغيل أول قناة تجريبية تلقائياً عند الفتح
+            const all = getAllChannels();
+            if (all.length > 0) {
+                playChannel(all[0], false);
+            }
+        }
+
+        /**
+         * تحميل القنوات المخصصة والمفضلة من الذاكرة المحلية
+         */
+        function loadFromStorage() {
+            try {
+                const savedCustom = localStorage.getItem(STORAGE_KEY_CUSTOM);
+                const savedFavs = localStorage.getItem(STORAGE_KEY_FAVS);
+                customChannels = savedCustom ? JSON.parse(savedCustom) : [];
+                favoriteIds = savedFavs ? JSON.parse(savedFavs) : [];
+            } catch (e) {
+                console.error('خطأ في قراءة التخزين المحلي:', e);
+                customChannels = [];
+                favoriteIds = [];
+            }
+        }
+
+        /**
+         * حفظ البيانات في التخزين المحلي
+         */
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(customChannels));
+                localStorage.setItem(STORAGE_KEY_FAVS, JSON.stringify(favoriteIds));
+            } catch (e) {
+                showToast('تعذر الحفظ في ذاكرة المتصفح (قد تكون ممتلئة)', 'error');
+            }
+        }
+
+        /**
+         * دمج القنوات التجريبية والمخصصة
+         */
+        function getAllChannels() {
+            return [...customChannels, ...DEFAULT_DEMO_CHANNELS];
+        }
+
+        /**
+         * تصفية القنوات حسب التصنيف والبحث
+         */
+        function getFilteredChannels() {
+            return getAllChannels().filter(ch => {
+                const matchesSearch = ch.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                                      (ch.group && ch.group.toLowerCase().includes(searchQuery.toLowerCase()));
+                if (!matchesSearch) return false;
+
+                if (currentCategory === 'fav') return favoriteIds.includes(ch.id);
+                if (currentCategory === 'demo') return ch.isDemo === true;
+                if (currentCategory === 'custom') return !ch.isDemo;
+                return true;
+            });
+        }
+
+        /**
+         * تحديث عدادات التصنيفات
+         */
+        function updateCategoryCounts() {
+            const all = getAllChannels();
+            document.getElementById('countAll').textContent = all.length;
+            document.getElementById('countFav').textContent = favoriteIds.length;
+        }
+
+        /**
+         * رسم قائمة القنوات في الشريط الجانبي
+         */
+        function renderChannelList() {
+            const filtered = getFilteredChannels();
+            channelListEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                channelListEl.innerHTML = `
+                    <div class="text-center py-12 px-4 text-slate-400">
+                        <p class="text-lg font-bold mb-1">لا توجد قنوات مطابقة</p>
+                        <p class="text-sm">جرب تغيير التصنيف أو إضافة روابط قنوات جديدة من الأعلى.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filtered.forEach((channel, index) => {
+                const isActive = activeChannel && activeChannel.id === channel.id;
+                const isFav = favoriteIds.includes(channel.id);
+
+                const item = document.createElement('div');
+                item.tabIndex = 0;
+                item.dataset.group = 'channels';
+                item.dataset.channelId = channel.id;
+                item.className = `tv-focusable channel-card cursor-pointer rounded-2xl p-3.5 flex items-center justify-between gap-3 border-2 ${
+                    isActive
+                        ? 'bg-cyan-950/50 border-cyan-500 shadow-lg shadow-cyan-500/10'
+                        : 'bg-tvCard/90 border-slate-800 hover:border-slate-600'
+                }`;
+
+                // الحرف الأول أو أيقونة القناة
+                const initials = channel.name.trim().slice(0, 2).toUpperCase();
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div class="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center font-extrabold text-base ${
+                            isActive ? 'bg-cyan-500 text-tvDark' : 'bg-slate-800 text-cyan-400'
+                        }">
+                            ${channel.logo ? `<img src="${channel.logo}" alt="" class="w-full h-full object-cover rounded-xl" onerror="this.style.display='none';this.parentElement.textContent='${initials}'">` : initials}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-slate-400">#${index + 1}</span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                                    channel.isDemo ? 'bg-slate-700/80 text-slate-300' : 'bg-cyan-500/20 text-cyan-300'
+                                }">${channel.group || 'عام'}</span>
+                            </div>
+                            <h3 class="text-base md:text-lg font-bold text-white truncate mt-0.5">${escapeHtml(channel.name)}</h3>
+                        </div>
+                    </div>
+
+                    <button type="button" class="fav-toggle-btn w-10 h-10 rounded-xl flex items-center justify-center text-xl transition ${
+                        isFav ? 'text-amber-400 bg-amber-500/15' : 'text-slate-500 hover:text-amber-300 bg-slate-800/60'
+                    }" title="إضافة/إزالة من المفضلة">
+                        ${isFav ? '★' : '☆'}
+                    </button>
+                `;
+
+                // النقر على البطاقة لتشغيل القناة
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.fav-toggle-btn')) {
+                        e.stopPropagation();
+                        toggleFavorite(channel.id);
+                        return;
+                    }
+                    playChannel(channel, true);
+                });
+
+                channelListEl.appendChild(item);
+            });
+        }
+
+        /**
+         * تشغيل قناة محددة عبر HLS.js أو المشغل الأصلي
+         */
+        function playChannel(channel, autoUnmute = true) {
+            if (!channel || !channel.url) return;
+            activeChannel = channel;
+
+            // تحديث واجهة HUD
+            document.getElementById('hudChannelName').textContent = channel.name;
+            document.getElementById('hudCategoryBadge').textContent = channel.group || 'بث مباشر';
+            document.getElementById('hudChannelIcon').textContent = channel.name.trim().slice(0, 2).toUpperCase();
+            setPlayerStatus('loading', 'جاري الاتصال...');
+            showOverlayState('loading', 'جاري تحميل البث المباشر...', `يتم الاتصال بـ: ${channel.name}`);
+            showHudTemporarily();
+
+            // إعادة رسم القائمة لتحديث التحديد النشط
+            renderChannelList();
+
+            // تنظيف مثيل HLS السابق إن وجد
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+
+            const streamUrl = channel.url.trim();
+            const isHls = streamUrl.includes('.m3u8') || streamUrl.includes('m3u8') || !streamUrl.match(/\.(mp4|webm|ogg)(\?.*)?$/i);
+
+            if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
+                hlsInstance = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                    backBufferLength: 60
+                });
+
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(videoEl);
+
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+                    hideOverlayState();
+                    setPlayerStatus('live', 'مباشر');
+                    if (autoUnmute) videoEl.muted = false;
+                    videoEl.play().catch(() => {
+                        // في حال منع المتصفح التشغيل التلقائي بالصوت
+                        videoEl.muted = true;
+                        videoEl.play().catch(() => {});
+                        updateMuteUI();
+                        showToast('اضغط على زر الصوت لتفعيل الصوت', 'info');
+                    });
+                    updatePlayPauseUI();
+                    updateMuteUI();
+                });
+
+                hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal) {
+                        setPlayerStatus('error', 'خطأ في البث');
+                        let reason = 'تعذر تحميل البث. قد يكون الرابط متوقفاً أو محمياً بقيود CORS الخاصة بالمتصفحات.';
+                        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                            reason = 'خطأ في الشبكة أو تعذر الوصول لخادم البث (تأكد من الاتصال أو صحة الرابط).';
+                        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                            reason = 'صيغة الفيديو أو الترميز غير مدعوم على متصفح هذه الشاشة.';
+                        }
+                        showOverlayState('error', 'تعذر تشغيل القناة', reason);
+                    }
+                });
+            } else {
+                // التشغيل المباشر (MP4 أو دعم HLS المدمج في المتصفح)
+                videoEl.src = streamUrl;
+                videoEl.load();
+
+                videoEl.onloadeddata = () => {
+                    hideOverlayState();
+                    setPlayerStatus('live', 'مباشر');
+                    if (autoUnmute) videoEl.muted = false;
+                    videoEl.play().catch(() => {
+                        videoEl.muted = true;
+                        videoEl.play().catch(() => {});
+                    });
+                    updatePlayPauseUI();
+                    updateMuteUI();
+                };
+
+                videoEl.onerror = () => {
+                    setPlayerStatus('error', 'خطأ في البث');
+                    showOverlayState(
+                        'error',
+                        'تعذر تشغيل رابط الفيديو',
+                        'تأكد من أن الرابط مباشر بصيغة .m3u8 أو .mp4 وأن الخادم يسمح بالتشغيل عبر المتصفح.'
+                    );
+                };
+            }
+        }
+
+        /**
+         * التحكم في حالة شاشة التحميل/الخطأ فوق الفيديو
+         */
+        function showOverlayState(type, title, desc) {
+            const overlay = document.getElementById('playerOverlayState');
+            const spinner = document.getElementById('loadingSpinner');
+            const errIcon = document.getElementById('errorIcon');
+            const retryBtn = document.getElementById('btnRetryStream');
+
+            overlay.classList.remove('hidden');
+            document.getElementById('overlayTitle').textContent = title;
+            document.getElementById('overlayDesc').textContent = desc;
+
+            if (type === 'loading') {
+                spinner.classList.remove('hidden');
+                errIcon.classList.add('hidden');
+                retryBtn.classList.add('hidden');
+            } else {
+                spinner.classList.add('hidden');
+                errIcon.classList.remove('hidden');
+                retryBtn.classList.remove('hidden');
+            }
+        }
+
+        function hideOverlayState() {
+            document.getElementById('playerOverlayState').classList.add('hidden');
+        }
+
+        /**
+         * تحديث شارة حالة البث (مباشر / جاري التحميل / خطأ)
+         */
+        function setPlayerStatus(state, text) {
+            const badge = document.getElementById('statusBadge');
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = text;
+
+            if (state === 'live') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+            } else if (state === 'loading') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-400 border border-rose-500/40';
+            }
+        }
+
+        /**
+         * إضافة أو إزالة قناة من المفضلة
+         */
+        function toggleFavorite(channelId) {
+            const idx = favoriteIds.indexOf(channelId);
+            if (idx > -1) {
+                favoriteIds.splice(idx, 1);
+                showToast('تمت الإزالة من المفضلة', 'info');
+            } else {
+                favoriteIds.push(channelId);
+                showToast('تمت الإضافة إلى المفضلة ★', 'success');
+            }
+            saveToStorage();
+            updateCategoryCounts();
+            renderChannelList();
+        }
+
+        /**
+         * محلل قوائم M3U القياسية (#EXTINF + URL)
+         */
+        function parseM3UContent(content) {
+            const lines = content.split(/\r?\n/);
+            const parsed = [];
+            let currentMeta = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+
+                if (line.startsWith('#EXTINF:')) {
+                    // استخراج اسم القناة بعد آخر فاصلة
+                    const commaIndex = line.lastIndexOf(',');
+                    const name = commaIndex !== -1 ? line.slice(commaIndex + 1).trim() : `قناة ${parsed.length + 1}`;
+
+                    // استخراج group-title إن وجد
+                    const groupMatch = line.match(/group-title="([^"]*)"/i);
+                    const group = groupMatch && groupMatch[1] ? groupMatch[1].trim() : 'قائمة M3U';
+
+                    // استخراج tvg-logo إن وجد
+                    const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+                    const logo = logoMatch && logoMatch[1] ? logoMatch[1].trim() : '';
+
+                    currentMeta = { name, group, logo };
+                } else if (!line.startsWith('#') && (line.startsWith('http://') || line.startsWith('https://'))) {
+                    const chObj = {
+                        id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                        name: currentMeta ? currentMeta.name : `قناة بث ${parsed.length + 1}`,
+                        url: line,
+                        group: currentMeta ? currentMeta.group : 'قائمة M3U',
+                        logo: currentMeta ? currentMeta.logo : '',
+                        isDemo: false
+                    };
+                    parsed.push(chObj);
+                    currentMeta = null;
+                }
+            }
+            return parsed;
+        }
+
+        /**
+         * إعداد مستمعي الأحداث للأزرار والنوافذ
+         */
+        function setupEventListeners() {
+            // البحث الفوري
+            searchInput.addEventListener('input', (e) => {
+                searchQuery = e.target.value;
+                renderChannelList();
+            });
+
+            // أزرار التصنيفات
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.cat-btn').forEach(b => {
+                        b.classList.remove('bg-cyan-600', 'text-white');
+                        b.classList.add('bg-tvCard', 'text-slate-300');
+                    });
+                    btn.classList.remove('bg-tvCard', 'text-slate-300');
+                    btn.classList.add('bg-cyan-600', 'text-white');
+                    currentCategory = btn.dataset.cat;
+                    renderChannelList();
+                });
+            });
+
+            // أزرار المشغل
+            document.getElementById('btnPlayPause').addEventListener('click', togglePlayPause);
+            document.getElementById('btnMuteToggle').addEventListener('click', toggleMute);
+            document.getElementById('btnPrevChannel').addEventListener('click', () => switchChannelByOffset(-1));
+            document.getElementById('btnNextChannel').addEventListener('click', () => switchChannelByOffset(1));
+            document.getElementById('btnPlayerFullscreen').addEventListener('click', toggleFullscreen);
+            document.getElementById('btnFullscreenTop').addEventListener('click', toggleFullscreen);
+            document.getElementById('btnRetryStream').addEventListener('click', () => {
+                if (activeChannel) playChannel(activeChannel, true);
+            });
+
+            // إظهار HUD عند تحريك المؤشر أو النقر على الفيديو
+            playerContainer.addEventListener('mousemove', showHudTemporarily);
+            playerContainer.addEventListener('click', showHudTemporarily);
+
+            // فتح وإغلاق نافذة الإضافة
+            document.getElementById('btnOpenAddModal').addEventListener('click', openAddModal);
+            document.getElementById('btnCloseModal').addEventListener('click', closeAddModal);
+
+            // تبديل التبويبات داخل نافذة الإضافة
+            document.querySelectorAll('.modal-tab-btn').forEach(tabBtn => {
+                tabBtn.addEventListener('click', () => {
+                    document.querySelectorAll('.modal-tab-btn').forEach(b => {
+                        b.classList.remove('bg-cyan-600', 'text-white');
+                        b.classList.add('bg-tvCard', 'text-slate-300');
+                    });
+                    tabBtn.classList.remove('bg-tvCard', 'text-slate-300');
+                    tabBtn.classList.add('bg-cyan-600', 'text-white');
+
+                    document.querySelectorAll('.modal-tab-content').forEach(c => c.classList.add('hidden'));
+                    document.getElementById(tabBtn.dataset.tab).classList.remove('hidden');
+                });
+            });
+
+            // إضافة قناة واحدة
+            document.getElementById('btnAddSingleSubmit').addEventListener('click', () => {
+                const name = document.getElementById('singleName').value.trim();
+                const url = document.getElementById('singleUrl').value.trim();
+                const group = document.getElementById('singleGroup').value.trim() || 'قنواتي';
+
+                if (!name || !url) {
+                    showToast('يرجى إدخال اسم القناة ورابط البث', 'error');
+                    return;
+                }
+
+                const newChannel = {
+                    id: 'custom-' + Date.now(),
+                    name,
+                    url,
+                    group,
+                    isDemo: false
+                };
+
+                customChannels.unshift(newChannel);
+                saveToStorage();
+                updateCategoryCounts();
+                renderChannelList();
+                closeAddModal();
+                playChannel(newChannel, true);
+                showToast(`تمت إضافة "${name}" بنجاح`, 'success');
+
+                document.getElementById('singleName').value = '';
+                document.getElementById('singleUrl').value = '';
+            });
+
+            // جلب قائمة M3U من رابط URL
+            document.getElementById('btnFetchM3uSubmit').addEventListener('click', async () => {
+                const url = document.getElementById('m3uUrlInput').value.trim();
+                if (!url) {
+                    showToast('يرجى إدخال رابط ملف M3U أولاً', 'error');
+                    return;
+                }
+
+                const btn = document.getElementById('btnFetchM3uSubmit');
+                btn.disabled = true;
+                btn.textContent = 'جاري الجلب...';
+
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const text = await response.text();
+                    const parsed = parseM3UContent(text);
+
+                    if (parsed.length === 0) {
+                        showToast('لم يتم العثور على قنوات صالحة داخل الرابط', 'error');
+                    } else {
+                        customChannels = [...parsed, ...customChannels];
+                        saveToStorage();
+                        updateCategoryCounts();
+                        renderChannelList();
+                        closeAddModal();
+                        playChannel(parsed[0], true);
+                        showToast(`تم استيراد ${parsed.length} قناة بنجاح!`, 'success');
+                    }
+                } catch (err) {
+                    showToast('حظر الخادم الجلب المباشر (CORS). استخدم تبويب "نص / ملف M3U"', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'جلب واستيراد القنوات';
+                }
+            });
+
+            // قراءة ملف M3U محلي
+            document.getElementById('m3uFileInput').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    document.getElementById('m3uRawText').value = event.target.result;
+                    showToast(`تم تحميل الملف: ${file.name}`, 'success');
+                };
+                reader.readAsText(file);
+            });
+
+            // تحليل نص M3U الملصق
+            document.getElementById('btnParseRawM3uSubmit').addEventListener('click', () => {
+                const rawText = document.getElementById('m3uRawText').value.trim();
+                if (!rawText) {
+                    showToast('يرجى لصق نص قائمة M3U أو اختيار ملف أولاً', 'error');
+                    return;
+                }
+
+                const parsed = parseM3UContent(rawText);
+                if (parsed.length === 0) {
+                    showToast('تعذر العثور على روابط قنوات صالحة في النص', 'error');
+                    return;
+                }
+
+                customChannels = [...parsed, ...customChannels];
+                saveToStorage();
+                updateCategoryCounts();
+                renderChannelList();
+                closeAddModal();
+                playChannel(parsed[0], true);
+                showToast(`تمت إضافة ${parsed.length} قناة إلى قائمتك!`, 'success');
+                document.getElementById('m3uRawText').value = '';
+            });
+
+            // زر مسح القوائم المخصصة مع نافذة تأكيد مخصصة
+            document.getElementById('btnResetChannels').addEventListener('click', () => {
+                if (customChannels.length === 0) {
+                    showToast('لا توجد قنوات مخصصة لمسحها حالياً', 'info');
+                    return;
+                }
+                showConfirmDialog(
+                    'مسح القنوات المخصصة',
+                    `هل تريد حذف جميع القنوات التي أضفتها (${customChannels.length} قناة) والإبقاء على القنوات التجريبية فقط؟`,
+                    () => {
+                        customChannels = [];
+                        saveToStorage();
+                        updateCategoryCounts();
+                        renderChannelList();
+                        showToast('تم مسح جميع القنوات المخصصة', 'success');
+                    }
+                );
+            });
+        }
+
+        /**
+         * نظام التنقل الكامل بأزرار الريموت كنترول (D-Pad: الأسهم + OK + Back + F)
+         */
+        function setupRemoteControlNavigation() {
+            document.addEventListener('keydown', (e) => {
+                const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+                const isTyping = activeTag === 'input' || activeTag === 'textarea';
+                const isModalOpen = !document.getElementById('addModal').classList.contains('hidden');
+                const isConfirmOpen = !document.getElementById('confirmDialog').classList.contains('hidden');
+
+                // زر الرجوع (Escape أو Backspace خارج حقول الكتابة)
+                if (e.key === 'Escape' || (e.key === 'Backspace' && !isTyping)) {
+                    if (isConfirmOpen) {
+                        e.preventDefault();
+                        document.getElementById('confirmDialog').classList.add('hidden');
+                        return;
+                    }
+                    if (isModalOpen) {
+                        e.preventDefault();
+                        closeAddModal();
+                        return;
+                    }
+                    if (document.fullscreenElement) {
+                        e.preventDefault();
+                        document.exitFullscreen().catch(() => {});
+                        return;
+                    }
+                }
+
+                // إذا كانت هناك نافذة منبثقة مفتوحة أو المستخدم يكتب، نترك السلوك الافتراضي
+                if (isModalOpen || isConfirmOpen || isTyping) return;
+
+                // اختصار ملء الشاشة (حرف F)
+                if (e.key === 'f' || e.key === 'F' || e.key === 'ب') {
+                    e.preventDefault();
+                    toggleFullscreen();
+                    return;
+                }
+
+                // أزرار تغيير القناة السريعة (ChannelUp / ChannelDown في بعض ريموتات التلفاز)
+                if (e.key === 'ChannelUp' || e.key === 'PageUp') {
+                    e.preventDefault();
+                    switchChannelByOffset(-1);
+                    return;
+                }
+                if (e.key === 'ChannelDown' || e.key === 'PageDown') {
+                    e.preventDefault();
+                    switchChannelByOffset(1);
+                    return;
+                }
+
+                // التنقل بالأسهم الأربعة (D-Pad)
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                    e.preventDefault();
+                    showHudTemporarily();
+                    handleDpadNavigation(e.key);
+                }
+
+                // زر OK / Enter لتفعيل العنصر المحدد
+                if (e.key === 'Enter') {
+                    const focused = document.activeElement;
+                    if (focused && focused.classList.contains('tv-focusable')) {
+                        e.preventDefault();
+                        focused.click();
+                    }
+                }
+            });
+        }
+
+        /**
+         * منطق الانتقال الذكي بين مجموعات الواجهة بالأسهم
+         */
+        function handleDpadNavigation(key) {
+            const focused = document.activeElement;
+            const channelCards = Array.from(document.querySelectorAll('.channel-card'));
+            const topBtns = Array.from(document.querySelectorAll('[data-group="top"]'));
+            const catBtns = Array.from(document.querySelectorAll('[data-group="cat"]'));
+            const playerBtns = Array.from(document.querySelectorAll('[data-group="player"]'));
+
+            // إذا لم يكن هناك عنصر محدد، نركز على أول قناة أو أول زر
+            if (!focused || !focused.classList.contains('tv-focusable')) {
+                if (channelCards.length > 0) focusElement(channelCards[0]);
+                else if (topBtns.length > 0) focusElement(topBtns[0]);
+                return;
+            }
+
+            const group = focused.dataset.group;
+
+            if (group === 'channels') {
+                const idx = channelCards.indexOf(focused);
+                if (key === 'ArrowDown') {
+                    if (idx < channelCards.length - 1) focusElement(channelCards[idx + 1]);
+                } else if (key === 'ArrowUp') {
+                    if (idx > 0) focusElement(channelCards[idx - 1]);
+                    else if (catBtns.length > 0) focusElement(catBtns[0]);
+                } else if (key === 'ArrowLeft') {
+                    // في الواجهة العربية RTL، السهم الأيسر ينقل نحو شاشة الفيديو
+                    if (playerBtns.length > 0) focusElement(playerBtns[0]);
+                }
+            } else if (group === 'cat') {
+                const idx = catBtns.indexOf(focused);
+                if (key === 'ArrowLeft') {
+                    if (idx < catBtns.length - 1) focusElement(catBtns[idx + 1]);
+                    else if (playerBtns.length > 0) focusElement(playerBtns[0]);
+                } else if (key === 'ArrowRight') {
+                    if (idx > 0) focusElement(catBtns[idx - 1]);
+                } else if (key === 'ArrowDown') {
+                    if (channelCards.length > 0) focusElement(channelCards[0]);
+                } else if (key === 'ArrowUp') {
+                    if (topBtns.length > 0) focusElement(topBtns[0]);
+                }
+            } else if (group === 'top') {
+                const idx = topBtns.indexOf(focused);
+                if (key === 'ArrowLeft') {
+                    if (idx < topBtns.length - 1) focusElement(topBtns[idx + 1]);
+                } else if (key === 'ArrowRight') {
+                    if (idx > 0) focusElement(topBtns[idx - 1]);
+                } else if (key === 'ArrowDown') {
+                    if (catBtns.length > 0) focusElement(catBtns[0]);
+                    else if (channelCards.length > 0) focusElement(channelCards[0]);
+                }
+            } else if (group === 'player') {
+                const idx = playerBtns.indexOf(focused);
+                if (key === 'ArrowLeft') {
+                    if (idx < playerBtns.length - 1) focusElement(playerBtns[idx + 1]);
+                } else if (key === 'ArrowRight') {
+                    if (idx > 0) focusElement(playerBtns[idx - 1]);
+                    else if (channelCards.length > 0) {
+                        // العودة إلى القناة النشطة أو الأولى في القائمة
+                        const activeCard = channelCards.find(c => c.dataset.channelId === (activeChannel && activeChannel.id)) || channelCards[0];
+                        focusElement(activeCard);
+                    }
+                } else if (key === 'ArrowUp') {
+                    if (topBtns.length > 0) focusElement(topBtns[0]);
+                }
+            }
+        }
+
+        function focusElement(el) {
+            if (!el) return;
+            el.focus({ preventScroll: true });
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+
+        /**
+         * التبديل بين القناة التالية والسابقة
+         */
+        function switchChannelByOffset(offset) {
+            const list = getFilteredChannels();
+            if (list.length === 0) return;
+            if (!activeChannel) {
+                playChannel(list[0], true);
+                return;
+            }
+            const currentIdx = list.findIndex(c => c.id === activeChannel.id);
+            const nextIdx = (currentIdx + offset + list.length) % list.length;
+            playChannel(list[nextIdx], true);
+        }
+
+        /**
+         * تشغيل / إيقاف مؤقت
+         */
+        function togglePlayPause() {
+            if (videoEl.paused) {
+                videoEl.play().catch(() => {});
+            } else {
+                videoEl.pause();
+            }
+            updatePlayPauseUI();
+        }
+
+        function updatePlayPauseUI() {
+            const icon = document.getElementById('playPauseIcon');
+            const label = document.getElementById('playPauseLabel');
+            if (videoEl.paused) {
+                icon.textContent = '▶';
+                label.textContent = 'تشغيل';
+            } else {
+                icon.textContent = '⏸';
+                label.textContent = 'إيقاف مؤقت';
+            }
+        }
+
+        /**
+         * كتم / تفعيل الصوت
+         */
+        function toggleMute() {
+            videoEl.muted = !videoEl.muted;
+            updateMuteUI();
+        }
+
+        function updateMuteUI() {
+            const icon = document.getElementById('muteIcon');
+            const label = document.getElementById('muteLabel');
+            if (videoEl.muted) {
+                icon.textContent = '🔇';
+                label.textContent = 'مكتوم';
+            } else {
+                icon.textContent = '🔊';
+                label.textContent = 'الصوت';
+            }
+        }
+
+        /**
+         * وضع ملء الشاشة
+         */
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                playerContainer.requestFullscreen().catch(() => {
+                    showToast('المتصفح يتطلب نقرة مباشرة لتفعيل ملء الشاشة', 'info');
+                });
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        /**
+         * إظهار شريط المعلومات العلوي والسفلي مؤقتاً فوق الفيديو
+         */
+        function showHudTemporarily() {
+            const topHud = document.getElementById('playerHudTop');
+            const bottomHud = document.getElementById('playerHudBottom');
+            topHud.classList.remove('hud-hidden');
+            topHud.classList.add('hud-visible');
+            bottomHud.classList.remove('hud-hidden');
+            bottomHud.classList.add('hud-visible');
+
+            clearTimeout(hudTimeout);
+            hudTimeout = setTimeout(() => {
+                if (!videoEl.paused) {
+                    topHud.classList.remove('hud-visible');
+                    topHud.classList.add('hud-hidden');
+                    bottomHud.classList.remove('hud-visible');
+                    bottomHud.classList.add('hud-hidden');
+                }
+            }, 4500);
+        }
+
+        /**
+         * فتح وإغلاق نافذة الإضافة
+         */
+        function openAddModal() {
+            document.getElementById('addModal').classList.remove('hidden');
+            document.getElementById('singleName').focus();
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.add('hidden');
+            const firstCard = document.querySelector('.channel-card');
+            if (firstCard) firstCard.focus();
+        }
+
+        /**
+         * نافذة تأكيد مخصصة
+         */
+        function showConfirmDialog(title, message, onConfirm) {
+            const dialog = document.getElementById('confirmDialog');
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            dialog.classList.remove('hidden');
+
+            const yesBtn = document.getElementById('btnConfirmYes');
+            const noBtn = document.getElementById('btnConfirmNo');
+
+            const cleanup = () => {
+                dialog.classList.add('hidden');
+                yesBtn.onclick = null;
+                noBtn.onclick = null;
+            };
+
+            yesBtn.onclick = () => {
+                cleanup();
+                onConfirm();
+            };
+            noBtn.onclick = cleanup;
+            noBtn.focus();
+        }
+
+        /**
+         * إشعارات النظام العائمة
+         */
+        let toastTimer = null;
+        function showToast(message, type = 'info') {
+            const box = document.getElementById('toastBox');
+            const content = document.getElementById('toastContent');
+            const icon = document.getElementById('toastIcon');
+            const text = document.getElementById('toastText');
+
+            text.textContent = message;
+            if (type === 'success') {
+                icon.textContent = '✔';
+                icon.className = 'text-emerald-400 text-xl';
+                content.className = 'px-5 py-3.5 rounded-2xl bg-tvCard border border-emerald-500/50 text-white font-bold shadow-2xl flex items-center gap-3';
+            } else if (type === 'error') {
+                icon.textContent = '⚠';
+                icon.className = 'text-rose-400 text-xl';
+                content.className = 'px-5 py-3.5 rounded-2xl bg-tvCard border border-rose-500/50 text-white font-bold shadow-2xl flex items-center gap-3';
+            } else {
+                icon.textContent = 'ℹ';
+                icon.className = 'text-cyan-400 text-xl';
+                content.className = 'px-5 py-3.5 rounded-2xl bg-tvCard border border-cyan-500/50 text-white font-bold shadow-2xl flex items-center gap-3';
+            }
+
+            box.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        /**
+         * الساعة الرقمية أعلى المشغل
+         */
+        function startClock() {
+            const update = () => {
+                const now = new Date();
+                const hours = String(now.getHours()).padStart(2, '0');
+                const mins = String(now.getMinutes()).padStart(2, '0');
+                document.getElementById('tvClock').textContent = `${hours}:${mins}`;
+            };
+            update();
+            setInterval(update, 15000);
+        }
+
+        /**
+         * حماية النصوص المعروضة من أكواد HTML
+         */
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // بدء التشغيل عند اكتمال تحميل الصفحة
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
